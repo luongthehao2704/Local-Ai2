@@ -12,26 +12,39 @@ echo -e "${CYAN}================================================================
 echo -e "${GREEN}     🤖 THYOCLOUD AI LAB - KHO 20 MODEL ĐA THỂ LOẠI (2026)      ${NC}"
 echo -e "${CYAN}================================================================${NC}"
 
-# 1. Kiểm tra nhanh RAM & Ổ cứng vv
+# 1. Kiểm tra nhanh RAM & Ổ cứng
 echo -e "${YELLOW}[1/3] Kiểm tra phần cứng phiên hiện tại...${NC}"
 echo -e "CPU: $(nproc) vCPU | RAM trống: $(free -h | awk 'NR==2{print $7}') / $(free -h | awk 'NR==2{print $2}') | Ổ cứng trống: $(df -h / | awk 'NR==2{print $4}')"
 
-# 2. Cài công cụ cần thiết, Cloudflared & Ollama (Dùng biến ghép link chống lỗi copy)
+# 2. Cài công cụ cần thiết, Cloudflared & Ollama
 echo -e "\n${YELLOW}[2/3] Cài đặt công cụ nền tảng, Cloudflared & Ollama...${NC}"
-sudo rm -f /etc/apt/sources.list.d/cloudflared.list
-sudo apt-get update -qq && sudo apt-get install -y -qq curl zstd git tmux jq
+sudo apt-get update -qq && sudo apt-get install -y -qq curl zstd git tmux jq tar
 
+# Cài Cloudflared trực tiếp từ GitHub Release mới nhất qua API (không bị cắt link)
 if ! command -v cloudflared &> /dev/null; then
-    CF_URL="https://github.com"
-    curl -fL "$CF_URL" -o /tmp/cloudflared.deb
+    echo -e "⏳ Đang tải Cloudflared..."
+    CF_DEB=$(curl -s https://github.com | jq -r '.assets[] | select(.name=="cloudflared-linux-amd64.deb") | .browser_download_url')
+    curl -sL "$CF_DEB" -o /tmp/cloudflared.deb
     sudo dpkg -i /tmp/cloudflared.deb >/dev/null 2>&1 && rm -f /tmp/cloudflared.deb
-    echo -e "${GREEN}✔ Đã cài xong Cloudflared.${NC}"
+    if command -v cloudflared &> /dev/null; then
+        echo -e "${GREEN}✔ Đã cài xong Cloudflared.${NC}"
+    else
+        echo -e "${RED}⚠ Lỗi cài Cloudflared.${NC}"
+    fi
 fi
 
+# Cài Ollama trực tiếp từ GitHub Release mới nhất qua API (không cần install.sh)
 if ! command -v ollama &> /dev/null; then
-    OLLAMA_SCRIPT="https://ollama.com"
-    curl -fsSL "$OLLAMA_SCRIPT" | sh
-    echo -e "${GREEN}✔ Đã cài xong Ollama.${NC}"
+    echo -e "⏳ Đang tải Ollama (~1.5 GB, đợi khoảng 15-30 giây)..."
+    OLLAMA_TGZ=$(curl -s https://github.com | jq -r '.assets[] | select(.name=="ollama-linux-amd64.tgz") | .browser_download_url')
+    curl -fL "$OLLAMA_TGZ" -o /tmp/ollama.tgz
+    sudo tar -C /usr -xzf /tmp/ollama.tgz && rm -f /tmp/ollama.tgz
+    if command -v ollama &> /dev/null; then
+        echo -e "${GREEN}✔ Đã cài xong Ollama ($(ollama -v)).${NC}"
+    else
+        echo -e "${RED}❌ Lỗi cài Ollama! Vui lòng kiểm tra kết nối mạng.${NC}"
+        exit 1
+    fi
 fi
 
 # 3. Khởi chạy Ollama API + Cloudflared Tunnel chạy ngầm
@@ -44,7 +57,7 @@ sleep 3
 
 pkill -f "cloudflared tunnel" 2>/dev/null || true
 nohup cloudflared tunnel --url http://localhost:11434 > /tmp/tunnel.log 2>&1 &
-sleep 5
+sleep 6
 TUNNEL_URL=$(grep -o 'https://[-0-9a-z]*\.trycloudflare\.com' /tmp/tunnel.log | head -n 1)
 
 echo -e "\n${YELLOW}[3/3] Sẵn sàng! Link API kết nối Agent / VS Code từ xa:${NC}"
