@@ -80,10 +80,30 @@ fi
 command -v ollama &> /dev/null || die "Ollama bị hỏng, hãy chạy lại script."
 echo -e "${GREEN}✔ Ollama $(ollama_version)${NC}"
 
-# 3. Khởi chạy API + Tunnel
-$SUDO systemctl stop ollama 2>/dev/null || true
-pkill -f "ollama serve" 2>/dev/null || true
-sleep 1
+# 3. Tắt toàn bộ tiến trình cũ (KHÔNG xóa model hay phần mềm), rồi chạy mới
+stop_old() {
+    local pidfile="/tmp/thyocloud.pid" old
+    # Menu cũ còn mở ở cửa sổ khác
+    old=$(cat "$pidfile" 2>/dev/null)
+    if [ -n "$old" ] && [ "$old" != "$$" ] && grep -qa '\.sh' "/proc/$old/cmdline" 2>/dev/null; then
+        kill "$old" 2>/dev/null
+    fi
+    echo "$$" > "$pidfile" 2>/dev/null
+
+    $SUDO systemctl stop ollama 2>/dev/null
+    $SUDO pkill -x ollama 2>/dev/null
+    $SUDO pkill -f 'lib/[o]llama' 2>/dev/null
+    $SUDO pkill -f "[c]loudflared tunnel --url http://localhost:${PORT}" 2>/dev/null
+    sleep 2
+    # Tiến trình nào còn treo thì buộc tắt
+    $SUDO pkill -9 -x ollama 2>/dev/null
+    $SUDO pkill -9 -f 'lib/[o]llama' 2>/dev/null
+    $SUDO pkill -9 -f "[c]loudflared tunnel --url http://localhost:${PORT}" 2>/dev/null
+    rm -f /tmp/ollama.log /tmp/tunnel.log 2>/dev/null
+}
+
+echo -e "${YELLOW}Đang tắt phiên cũ...${NC}"
+stop_old
 
 export OLLAMA_HOST="127.0.0.1:${PORT}"
 # Tiết kiệm RAM cho máy ~7GB (tăng lên 8192 nếu còn dư RAM)
@@ -102,7 +122,6 @@ done
 
 TUNNEL_URL=""
 if command -v cloudflared &> /dev/null; then
-    pkill -f "cloudflared tunnel --url http://localhost:${PORT}" 2>/dev/null || true
     nohup cloudflared tunnel --url "http://localhost:${PORT}" \
         --http-host-header="localhost:${PORT}" > /tmp/tunnel.log 2>&1 &
     for _ in {1..30}; do
@@ -114,6 +133,10 @@ fi
 
 echo -e "\n${YELLOW}[3/3] Sẵn sàng! Link API kết nối Agent / VS Code từ xa:${NC}"
 echo -e "${GREEN}👉 ${TUNNEL_URL:-Chưa có link (xem: cat /tmp/tunnel.log)}${NC}"
+if [ -z "$TUNNEL_URL" ]; then
+    echo -e "${RED}Lý do (10 dòng cuối của log):${NC}"
+    tail -n 10 /tmp/tunnel.log 2>/dev/null || echo "Chưa cài được cloudflared."
+fi
 echo -e "${RED}⚠ Link không có mật khẩu, KHÔNG chia sẻ cho người khác.${NC}"
 
 # Danh sách model (vị trí trong mảng = số trong menu)
