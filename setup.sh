@@ -12,7 +12,7 @@ echo -e "${CYAN}================================================================
 echo -e "${GREEN}     🤖 THYOCLOUD AI LAB - KHO 20 MODEL ĐA THỂ LOẠI (2026)      ${NC}"
 echo -e "${CYAN}================================================================${NC}"
 
-# 1. Kiểm tra nhanh RAM & Ổ cứng
+# 1. Kiểm tra nhanh RAM & Ổ cứng vv
 echo -e "${YELLOW}[1/3] Kiểm tra phần cứng phiên hiện tại...${NC}"
 echo -e "CPU: $(nproc) vCPU | RAM trống: $(free -h | awk 'NR==2{print $7}') / $(free -h | awk 'NR==2{print $2}') | Ổ cứng trống: $(df -h / | awk 'NR==2{print $4}')"
 
