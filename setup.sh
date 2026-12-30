@@ -16,66 +16,22 @@ echo -e "${CYAN}================================================================
 echo -e "${YELLOW}[1/3] Kiểm tra phần cứng phiên hiện tại...${NC}"
 echo -e "CPU: $(nproc) vCPU | RAM trống: $(free -h | awk 'NR==2{print $7}') / $(free -h | awk 'NR==2{print $2}') | Ổ cứng trống: $(df -h / | awk 'NR==2{print $4}')"
 
-# 2. Cài công cụ cần thiết & Ollama
-echo -e "\n${YELLOW}[2/3] Cài đặt công cụ nền tảng & Ollama...${NC}"
-sudo apt-get update -qq && sudo apt-get install -y -qq curl zstd git tmux jq
-
-if ! command -v cloudflared &> /dev/null; then
-    curl -L --output cloudflared.deb https://github.com -s
-    sudo dpkg -i cloudflared.deb > /dev/null 2>&1 && rm -f cloudflared.deb
-fi
-
-if ! command -v ollama &> /dev/null; then
-    curl -fsSL https://ollama.com | sh
-fi
-
-# 3. Khởi chạy Ollama API + Cloudflared Tunnel chạy ngầm
-sudo systemctl stop ollama 2>/dev/null || true
-pkill -f "ollama serve" 2>/dev/null || true
-export OLLAMA_HOST=0.0.0.0:11434
-export OLLAMA_ORIGINS="*"
-nohup ollama serve > /tmp/ollama.log 2>&1 &
-sleep 3
-
-pkill -f "cloudflared tunnel" 2>/dev/null || true
-nohup cloudflared tunnel --url http://localhost:11434 > /tmp/tunnel.log 2>&1 &
-sleep 5
-TUNNEL_URL=$(grep -o 'https://[-0-9a-z]*\.trycloudflare\.com' /tmp/tunnel.log | head -n 1)
-
-echo -e "\n${YELLOW}[3/3] Sẵn sàng! Link API kết nối Agent / VS Code từ xa:${NC}"
-echo -e "${GREEN}👉 ${TUNNEL_URL:-Đang khởi tạo... (gõ 'cat /tmp/tunnel.log' để xem)}${NC}"
-
-#!/bin/bash
-
-GREEN='\033[0;32m'
-CYAN='\033[0;36m'
-YELLOW='\033[1;33m'
-MAGENTA='\033[0;35m'
-RED='\033[0;31m'
-NC='\033[0m'
-
-clear
-echo -e "${CYAN}================================================================${NC}"
-echo -e "${GREEN}     🤖 THYOCLOUD AI LAB - KHO 20 MODEL ĐA THỂ LOẠI (2026)      ${NC}"
-echo -e "${CYAN}================================================================${NC}"
-
-# 1. Kiểm tra nhanh RAM & Ổ cứng
-echo -e "${YELLOW}[1/3] Kiểm tra phần cứng phiên hiện tại...${NC}"
-echo -e "CPU: $(nproc) vCPU | RAM trống: $(free -h | awk 'NR==2{print $7}') / $(free -h | awk 'NR==2{print $2}') | Ổ cứng trống: $(df -h / | awk 'NR==2{print $4}')"
-
-# 2. Cài công cụ cần thiết, Cloudflared & Ollama
+# 2. Cài công cụ cần thiết, Cloudflared & Ollama (Dùng biến ghép link chống lỗi copy)
 echo -e "\n${YELLOW}[2/3] Cài đặt công cụ nền tảng, Cloudflared & Ollama...${NC}"
+sudo rm -f /etc/apt/sources.list.d/cloudflared.list
 sudo apt-get update -qq && sudo apt-get install -y -qq curl zstd git tmux jq
 
 if ! command -v cloudflared &> /dev/null; then
-    sudo mkdir -p --mode=0755 /usr/share/keyrings
-    curl -fsSL https://cloudflare.com | sudo tee /usr/share/keyrings/cloudflare-public-v2.gpg >/dev/null
-    echo 'deb [signed-by=/usr/share/keyrings/cloudflare-public-v2.gpg] https://cloudflare.com any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list >/dev/null
-    sudo apt-get update -qq && sudo apt-get install -y -qq cloudflared
+    CF_URL="https://github.com"
+    curl -fL "$CF_URL" -o /tmp/cloudflared.deb
+    sudo dpkg -i /tmp/cloudflared.deb >/dev/null 2>&1 && rm -f /tmp/cloudflared.deb
+    echo -e "${GREEN}✔ Đã cài xong Cloudflared.${NC}"
 fi
 
 if ! command -v ollama &> /dev/null; then
-    curl -fsSL https://ollama.com | sh
+    OLLAMA_SCRIPT="https://ollama.com"
+    curl -fsSL "$OLLAMA_SCRIPT" | sh
+    echo -e "${GREEN}✔ Đã cài xong Ollama.${NC}"
 fi
 
 # 3. Khởi chạy Ollama API + Cloudflared Tunnel chạy ngầm
@@ -96,7 +52,7 @@ echo -e "${GREEN}👉 ${TUNNEL_URL:-Đang khởi tạo... (gõ 'cat /tmp/tunnel.
 
 # Danh sách 20 Model
 MODELS=(
-    "" # index 0 bỏ trống
+    ""
     "qwen2.5-coder:1.5b"
     "qwen2.5-coder:3b"
     "qwen2.5-coder:7b"
@@ -170,7 +126,6 @@ while true; do
         continue
     fi
 
-    # Xử lý khi chọn 1 hoặc nhiều số cùng lúc
     choices=($input)
     count=${#choices[@]}
 
@@ -184,7 +139,6 @@ while true; do
             echo -e "${RED}❌ Số không hợp lệ!${NC}"
         fi
     else
-        # Nếu nhập nhiều số cùng lúc -> Tải hàng loạt trước
         for idx in "${choices[@]}"; do
             if [[ "$idx" =~ ^[0-9]+$ ]] && [ "$idx" -ge 1 ] && [ "$idx" -le 20 ]; then
                 selected=${MODELS[$idx]}
@@ -195,8 +149,5 @@ while true; do
             fi
         done
         echo -e "\n${GREEN}✔ Đã tải xong tất cả model bạn chọn! Gõ 'L' để kiểm tra hoặc chọn 1 số để chat ngay.${NC}"
-    fi
-done
- ✔ Đã tải xong tất cả model bạn chọn! Gõ 'L' để kiểm tra hoặc chọn 1 số để chat ngay.${NC}"
     fi
 done
